@@ -25,7 +25,7 @@ CREATE OR REPLACE MACRO parse_date(s) AS (
 -- Two-digit years can land in the future; nobody is born there.
 CREATE OR REPLACE MACRO parse_dob(s) AS (
     CASE
-        WHEN parse_date(s) > current_date THEN CAST(parse_date(s) - INTERVAL 100 YEAR AS DATE)
+        WHEN parse_date(s) > coalesce(CAST(getvariable('as_of') AS DATE), current_date) THEN CAST(parse_date(s) - INTERVAL 100 YEAR AS DATE)
         ELSE parse_date(s)
     END
 );

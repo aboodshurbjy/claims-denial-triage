@@ -156,6 +156,9 @@ def build(db_path: Path | str | None = None, data_dir: Path | None = None,
     try:
         run_macros(con)
         con.execute("SET VARIABLE data_dir = ?", [str(raw_dir)])
+        manifest = data_dir / "manifest.json"
+        as_of = json.loads(manifest.read_text()).get("as_of") if manifest.exists() else None
+        con.execute("SET VARIABLE as_of = ?", [as_of])
         stage_roster_workbook(con, raw_dir / "member_roster.xlsx")
         for layer in LAYERS:
             run_layer(con, layer)
