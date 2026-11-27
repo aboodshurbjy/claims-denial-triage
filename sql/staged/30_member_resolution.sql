@@ -7,6 +7,8 @@
 --      a. they carry the same Medicaid ID, or
 --      b. date of birth is identical AND first names match AND last names
 --         match (see first_name_match / last_name_match).
+--    Signatures are only compared within the same Medicaid ID or the same
+--    birth date, never every signature against every other.
 --    Rule b is what joins a row with a missing ID, and a member who was
 --    re-enrolled under a new ID. Twins survive it: same DOB and last name,
 --    but different first names and different IDs.
@@ -26,21 +28,20 @@ FROM (
 );
 
 CREATE OR REPLACE TABLE staged.member_match_edge AS
-SELECT
-    a.sig_id AS sig_a,
-    b.sig_id AS sig_b,
-    CASE WHEN a.medicaid_id = b.medicaid_id THEN 'medicaid_id' ELSE 'name_dob' END AS match_rule
+-- Blocking: each branch is an equality join, so only signatures that share
+-- a Medicaid ID or a birth date are ever compared.
+SELECT a.sig_id AS sig_a, b.sig_id AS sig_b, 'medicaid_id' AS match_rule
 FROM staged.member_signature a
 JOIN staged.member_signature b
-  ON a.sig_id <> b.sig_id
- AND (
-        a.medicaid_id = b.medicaid_id
-     OR (
-            a.dob = b.dob
-        AND first_name_match(a.first_canon, b.first_canon)
-        AND last_name_match(a.last_norm, b.last_norm)
-        )
-     );
+  ON a.medicaid_id = b.medicaid_id AND a.sig_id <> b.sig_id
+UNION
+SELECT a.sig_id, b.sig_id, 'name_dob'
+FROM staged.member_signature a
+JOIN staged.member_signature b
+  ON a.dob = b.dob AND a.sig_id <> b.sig_id
+WHERE (a.medicaid_id IS DISTINCT FROM b.medicaid_id OR a.medicaid_id IS NULL)
+  AND first_name_match(a.first_canon, b.first_canon)
+  AND last_name_match(a.last_norm, b.last_norm);
 
 CREATE OR REPLACE TABLE staged.member_cluster AS
 WITH RECURSIVE reach(sig_id, root) AS (
